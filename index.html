@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Three.js — 100 Blooming Firefly fireflies (v0.181.2)</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.181.2/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.181.2/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+      import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+      import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+      import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+      // import { ground } from "./bg/ground.js";
+      import { Water } from "./Water2.js";
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x000000);
+
+      const loader = new THREE.TextureLoader().setPath("./bg/images/");
+      const materials = [
+        new THREE.MeshBasicMaterial({
+          map: loader.load("2048-px.jpeg"),
+          side: THREE.BackSide,
+        }),
+        new THREE.MeshBasicMaterial({
+          map: loader.load("2048-nx.jpeg"),
+          side: THREE.BackSide,
+        }),
+        new THREE.MeshBasicMaterial({
+          map: loader.load("2048-py.jpeg"),
+          side: THREE.BackSide,
+        }),
+        new THREE.MeshBasicMaterial({
+          map: loader.load("2048-ny.jpeg"),
+          side: THREE.BackSide,
+        }),
+        new THREE.MeshBasicMaterial({
+          map: loader.load("2048-pz.jpeg"),
+          side: THREE.BackSide,
+        }),
+        new THREE.MeshBasicMaterial({
+          map: loader.load("2048-nz.jpeg"),
+          side: THREE.BackSide,
+        }),
+      ];
+
+      const skyboxGeometry = new THREE.BoxGeometry(1000, 1000, 1000);
+      const skybox = new THREE.Mesh(skyboxGeometry, materials);
+      scene.add(skybox);
+
+      const camera = new THREE.PerspectiveCamera(
+        60,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        2000
+      );
+      camera.position.set(0, 0, 12);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(window.devicePixelRatio);
+      document.body.appendChild(renderer.domElement);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+
+      let light = new THREE.AmbientLight(0xffffff, 1);
+      light.position.set(0, 50, 10);
+      scene.add(light);
+
+      // scene.add(ground);
+
+      const textureLoader = new THREE.TextureLoader();
+      const flowMap = textureLoader.load("./bg/river/circle.png");
+
+      const waterGeometry = new THREE.PlaneGeometry(20, 20);
+
+      const water = new Water(waterGeometry, {
+        scale: 1,
+        textureWidth: 512,
+        textureHeight: 512,
+        flowSpeed: 0.04,
+        reflectivity: 0.35,
+        flowMap: flowMap,
+      });
+
+      // water.position.y = 1;
+      water.position.set(0, 0, -10);
+      water.rotation.x = -Math.PI / 8;
+      // water.rotation.y = Math.PI / 4;
+      scene.add(water);
+
+      const COUNT = 100;
+      const CUBE_SIZE = 1;
+      const AREA = 500;
+      const fireflyGeometry = new THREE.SphereGeometry(CUBE_SIZE, 8, 8);
+      const fireflies = [];
+      const BLOOM_LAYER = 1;
+
+      for (let i = 0; i < COUNT; i++) {
+        const color = new THREE.Color().setHSL(Math.random(), 0.8, 0.5);
+        const material = new THREE.MeshBasicMaterial({
+          color: color,
+          toneMapped: false,
+        });
+        const mesh = new THREE.Mesh(fireflyGeometry, material);
+
+        mesh.position.set(
+          (Math.random() - 0.5) * AREA,
+          (Math.random() - 0.5) * AREA * 0.6,
+          (Math.random() - 0.5) * AREA
+        );
+
+        const s = 0.6 + Math.random() * 1.2;
+        mesh.scale.set(s, s, s);
+
+        mesh.userData.velocity = new THREE.Vector3(
+          (Math.random() - 0.5) * 0.9,
+          (Math.random() - 0.5) * 0.9,
+          (Math.random() - 0.5) * 0.9
+        );
+        mesh.userData.rotSpeed = new THREE.Vector3(
+          (Math.random() - 0.5) * 0.02,
+          (Math.random() - 0.5) * 0.02,
+          (Math.random() - 0.5) * 0.02
+        );
+
+        mesh.layers.enable(BLOOM_LAYER);
+
+        scene.add(mesh);
+        fireflies.push(mesh);
+      }
+
+      const SNOW_COUNT = 300;
+      const SNOW_SPEED = 0.35;
+      const WIND_STRENGTH = 0.03;
+      const snowGeometry = new THREE.SphereGeometry(0.3, 6, 6);
+      const snows = [];
+
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        const material = new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          toneMapped: false,
+        });
+        const s = new THREE.Mesh(snowGeometry, material);
+        s.position.set(
+          (Math.random() - 0.5) * AREA,
+          Math.random() * (AREA * 0.6),
+          (Math.random() - 0.5) * AREA
+        );
+        const scale = 0.3 + Math.random() * 0.4;
+        s.scale.set(scale, scale, scale);
+        s.userData.velocity = new THREE.Vector3(
+          (Math.random() - 0.5) * 0.15,
+          -0.25 - Math.random() * 0.35,
+          (Math.random() - 0.5) * 0.15
+        );
+        s.userData.windPhase = Math.random() * Math.PI * 2;
+        s.layers.enable(BLOOM_LAYER);
+        scene.add(s);
+        snows.push(s);
+      }
+
+      const composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        3.0,
+        0.0,
+        0.0
+      );
+      composer.addPass(bloomPass);
+
+      const darkMaterial = new THREE.MeshBasicMaterial({ color: "black" });
+      const backupMaterials = {};
+
+      function darkenNonBloom(obj) {
+        if (obj.isMesh && !obj.layers.test(BLOOM_LAYER)) {
+          if (obj.isWater === true) return;
+          backupMaterials[obj.uuid] = obj.material;
+          obj.material = darkMaterial;
+        }
+      }
+
+      function restoreMaterial(obj) {
+        if (backupMaterials[obj.uuid]) {
+          obj.material = backupMaterials[obj.uuid];
+          delete backupMaterials[obj.uuid];
+        }
+      }
+
+      animate();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const t = performance.now() * 0.001;
+        for (const m of fireflies) {
+          m.position.addScaledVector(m.userData.velocity, 0.8);
+          m.rotation.x += m.userData.rotSpeed.x;
+          m.rotation.y += m.userData.rotSpeed.y;
+          m.rotation.z += m.userData.rotSpeed.z;
+
+          const limit = AREA / 2;
+          if (m.position.x > limit) m.position.x = -limit;
+          if (m.position.x < -limit) m.position.x = limit;
+          if (m.position.y > limit * 0.6) m.position.y = -limit * 0.6;
+          if (m.position.y < -limit * 0.6) m.position.y = limit * 0.6;
+          if (m.position.z > limit) m.position.z = -limit;
+          if (m.position.z < -limit) m.position.z = limit;
+        }
+
+        for (const s of snows) {
+          const windX = Math.sin(t + s.userData.windPhase) * WIND_STRENGTH;
+          const windZ =
+            Math.cos(t * 0.8 + s.userData.windPhase) * WIND_STRENGTH;
+          s.position.x += windX;
+          s.position.z += windZ;
+          s.position.addScaledVector(s.userData.velocity, SNOW_SPEED);
+          s.rotation.x += 0.005;
+          s.rotation.z += 0.003;
+
+          const limit = AREA / 2;
+          if (s.position.y < -limit * 0.6) s.position.y = limit * 0.6;
+          if (s.position.x > limit) s.position.x = -limit;
+          if (s.position.x < -limit) s.position.x = limit;
+          if (s.position.z > limit) s.position.z = -limit;
+          if (s.position.z < -limit) s.position.z = limit;
+        }
+
+        controls.update();
+
+        scene.traverse(darkenNonBloom);
+        composer.render();
+        scene.traverse(restoreMaterial);
+
+        renderer.render(scene, camera);
+      }
+
+      function onWindowResize() {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        composer.setSize(window.innerWidth, window.innerHeight);
+      }
+
+      window.addEventListener("click", () => {
+        for (const m of fireflies) {
+          m.userData.velocity.set(
+            (Math.random() - 0.5) * 1.5,
+            (Math.random() - 0.5) * 1.5,
+            (Math.random() - 0.5) * 1.5
+          );
+        }
+      });
+
+      window.addEventListener("resize", onWindowResize, false);
+    </script>
+  </body>
+</html>
